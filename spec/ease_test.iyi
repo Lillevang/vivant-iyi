@@ -1,0 +1,29 @@
+module spec/ease_test
+
+import ease::{ease, phase, lerp, clamp01}
+import spec/expect::{expect}
+
+test "ease: fixed at both ends and the middle, clamped outside 0..1" do
+  expect ease(0) == 0.0
+  expect ease(0.5) == 0.5
+  expect ease(1) == 1.0
+  expect ease(-3) == 0.0
+  expect ease(7) == 1.0
+end
+
+test "phase: maps a sub-range onto 0..1" do
+  expect phase(0.3, 0.0, 0.6) == 0.5
+  expect phase(0.9, 0.0, 0.6) == 1.0
+  expect phase(0.5, 0.7, 1.0) == 0.0
+end
+
+test "lerp: interpolates, with integers or floats" do
+  expect lerp(10, 20, 0.25) == 12.5
+  expect lerp(1.0, 3.0, 2) == 5.0
+end
+
+test "clamp01" do
+  expect clamp01(-1) == 0.0
+  expect clamp01(0.25) == 0.25
+  expect clamp01(4.5) == 1.0
+end

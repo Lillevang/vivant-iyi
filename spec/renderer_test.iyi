@@ -1,0 +1,41 @@
+module spec/renderer_test
+
+import canvas::{Canvas}
+import timeline::{Timeline}
+import renderer::{Renderer, RenderError, render}
+import spec/expect::{expect}
+import std/dir::{Dir}
+import std/process::{Process}
+
+def scratch(name : String) : String
+  "#{Dir.tempdir}/vivant-spec-#{Process.pid}-#{name}"
+end
+
+test "Renderer: reports a missing ffmpeg" do
+  renderer = Renderer.new(ffmpeg: "vivant-no-such-ffmpeg")
+  result = renderer.render(scratch("missing.gif")) { |sink| sink << Canvas.new(4, 4) }
+  expect result.is_a?(RenderError)
+  expect result.message.includes?("is ffmpeg installed") if result.is_a?(RenderError)
+end
+
+test "Renderer: refuses to render zero frames" do
+  result = Renderer.new.render(scratch("empty.gif")) { |_sink| nil }
+  expect result.is_a?(RenderError)
+  expect result.message.includes?("no frames") if result.is_a?(RenderError)
+end
+
+test "Renderer: passes on what ffmpeg complains about" do
+  result = Renderer.new.render("/vivant-no-such-directory/out.gif") { |sink| sink << Canvas.new(4, 4) }
+  expect result.is_a?(RenderError)
+  expect result.message.starts_with?("ffmpeg failed: ") if result.is_a?(RenderError)
+end
+
+test "render: writes a gif" do
+  path = scratch("out.gif")
+  result = render(path, Timeline.even(3, 0.2), fps: 10) do |frame|
+    Canvas.new(32, 16, background: "#111").rect(frame.position * 8, 4, 8, 8, fill: "white")
+  end
+  expect result.nil?
+  expect File.read(path)[0, 6] == "GIF89a"
+  File.delete(path)
+end

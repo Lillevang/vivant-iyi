@@ -1,0 +1,67 @@
+module spec/timeline_test
+
+import timeline::{Timeline, Frame}
+import spec/expect::{expect}
+
+def sum(values : Array(Float64)) : Float64
+  total = 0.0
+  values.each { |value| total += value }
+  total
+end
+
+# A timeline with no steps panics, which ends the program, so that is not
+# tested here.
+
+test "Timeline: samples evenly paced steps" do
+  frames = Timeline.even(2, 1.0).frames(4)
+  expect frames.map(&.step) == [0, 0, 0, 0, 1, 1, 1, 1, 1]
+  expect frames.map(&.progress) == [0.0, 0.25, 0.5, 0.75, 0.0, 0.25, 0.5, 0.75, 1.0]
+  expect frames.map(&.index) == [0, 1, 2, 3, 4, 5, 6, 7, 8]
+end
+
+test "Timeline: shows the start during lead-in and the end during hold" do
+  frames = Timeline.even(1, 1.0, lead_in: 1.0, hold: 1.0).frames(2)
+  expect frames.map(&.position) == [0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0]
+end
+
+test "Timeline.paced: slow head and tail, the middle fitted into the blur" do
+  timeline = Timeline.paced(1000, head: 10, tail: 5, slow: 0.5, blur: 4.0, ramp: 0.7)
+  durations = timeline.durations
+  expect timeline.steps == 1000
+  expect durations.first(10) == [0.5] * 10
+  expect durations.last(5) == [0.5] * 5
+
+  middle = durations[10, 985]
+  expect (sum(middle) - 4.0).abs < 1e-9
+  expect middle.all? { |seconds| seconds < 0.5 }
+end
+
+test "Timeline.paced: speeds up after the head, slows before the tail" do
+  middle = Timeline.paced(200, head: 5, tail: 5).durations[5, 190]
+  (1...20).each { |i| expect middle[i - 1] > middle[i] }
+  (171...190).each { |i| expect middle[i - 1] < middle[i] }
+end
+
+test "Timeline.paced: slow throughout with too few steps for a blur" do
+  expect Timeline.paced(10, head: 12, tail: 4, slow: 0.25).durations == [0.25] * 10
+end
+
+test "Timeline.paced: never moves backwards and ends finished" do
+  frames = Timeline.paced(500).frames(25)
+  (1...frames.size).each { |i| expect frames[i].position >= frames[i - 1].position }
+  expect frames.first.position == 0.0
+  expect frames.last.position == 500.0
+end
+
+test "Timeline#weighted: stretches steps, leaves lead-in and hold alone" do
+  timeline = Timeline.even(3, 0.5, lead_in: 1.0, hold: 2.0).weighted { |step| step + 1 }
+  expect timeline.durations == [0.5, 1.0, 1.5]
+  expect timeline.lead_in == 1.0
+  expect timeline.hold == 2.0
+end
+
+test "Timeline: duration and frame count" do
+  timeline = Timeline.even(4, 0.5, lead_in: 1.0, hold: 1.0)
+  expect timeline.duration == 4.0
+  expect timeline.frame_count(10) == 41
+end

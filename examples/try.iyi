@@ -1,0 +1,17 @@
+module examples/try
+
+# A dot easing across the frame: the smallest whole animation.
+#
+#     iyi run examples/try.iyi     # from the package root; writes try.gif
+import canvas::{Canvas}
+import timeline::{Timeline}
+import renderer::{render}
+import ease::{ease, lerp}
+
+timeline = Timeline.even(4, 0.4, lead_in: 0.2, hold: 0.4)
+render("try.gif", timeline, fps: 20) do |frame|
+  canvas = Canvas.new(240, 80, background: "#111")
+  canvas.circle(lerp(30, 210, ease(frame.position / 4)), 40, 14, fill: "tomato")
+  canvas.text(120, 74, "step #{frame.step + 1}", size: 12, fill: "#eee", anchor: "middle")
+end.or_panic
+puts "wrote try.gif"

@@ -1,0 +1,121 @@
+module canvas
+
+import std/float
+import std/html::{HTML}
+
+# One frame, built up as SVG. Shapes are drawn in call order, later ones on
+# top. Coordinates are in pixels with the origin at the top left.
+#
+# ```
+# canvas = Canvas.new(200, 100, background: "#111")
+# canvas.rect(20, 20, 40, 40, fill: "tomato", radius: 6)
+# canvas.text(80, 48, "hello", fill: "white")
+# File.write?("frame.svg", canvas.to_s)
+# ```
+pub class Canvas
+  getter width : Int32
+  getter height : Int32
+
+  def initialize(@width : Int32, @height : Int32, background : String? = nil)
+    @body = [] of String
+    rect(0, 0, @width, @height, fill: background) if background
+  end
+
+  def rect(x : Number, y : Number, width : Number, height : Number,
+           fill : String = "none", stroke : String? = nil, stroke_width : Number? = nil,
+           radius : Number? = nil, opacity : Number? = nil) : self
+    @body << "<rect" << number("x", x) << number("y", y) << number("width", width) << number("height", height)
+    @body << number("rx", radius) << paint(fill, stroke, stroke_width, opacity) << "/>\n"
+    self
+  end
+
+  def circle(cx : Number, cy : Number, r : Number,
+             fill : String = "none", stroke : String? = nil, stroke_width : Number? = nil,
+             opacity : Number? = nil) : self
+    @body << "<circle" << number("cx", cx) << number("cy", cy) << number("r", r)
+    @body << paint(fill, stroke, stroke_width, opacity) << "/>\n"
+    self
+  end
+
+  def line(x1 : Number, y1 : Number, x2 : Number, y2 : Number,
+           stroke : String, stroke_width : Number = 1, opacity : Number? = nil) : self
+    @body << "<line" << number("x1", x1) << number("y1", y1) << number("x2", x2) << number("y2", y2)
+    @body << string("stroke", stroke) << number("stroke-width", stroke_width)
+    @body << string("stroke-linecap", "round") << number("opacity", opacity) << "/>\n"
+    self
+  end
+
+  # A closed shape through *points*, given as `{x, y}` pairs.
+  def polygon(points : Array(T), fill : String = "none", stroke : String? = nil,
+              stroke_width : Number? = nil, opacity : Number? = nil) : self forall T
+    list = points.map { |point| "#{format(point[0])},#{format(point[1])}" }.join(" ")
+    @body << "<polygon" << string("points", list) << paint(fill, stroke, stroke_width, opacity) << "/>\n"
+    self
+  end
+
+  # Draws *content* with its baseline at *y*. *anchor* is `"start"`,
+  # `"middle"` or `"end"` and says which part of the text sits at *x*.
+  def text(x : Number, y : Number, content : String,
+           size : Number = 16, fill : String = "black", anchor : String = "start",
+           family : String = "monospace", weight : String? = nil, opacity : Number? = nil) : self
+    @body << "<text" << number("x", x) << number("y", y) << number("font-size", size)
+    @body << string("font-family", family) << string("font-weight", weight) << string("text-anchor", anchor)
+    @body << string("fill", fill) << number("opacity", opacity)
+    @body << ">" << HTML.escape(content) << "</text>\n"
+    self
+  end
+
+  # Draws into the *width* by *height* region at (*x*, *y*) using a coordinate
+  # system of its own. Inside the block the origin is the region's top left;
+  # anything drawn outside the region is clipped away.
+  #
+  # *view* is the `{x, y, width, height}` rectangle of the block's
+  # coordinates that should fill the region, scaled evenly and centred, so
+  # lengths such as radii and stroke widths scale with it. This is how to
+  # draw a map in its own units, or to zoom in on a part of one:
+  #
+  # ```
+  # canvas.viewport(20, 20, 200, 200, view: {0, 0, 50, 50}) do
+  #   canvas.circle(25, 25, 0.5, fill: "white") # the middle of a 50x50 map
+  # end
+  # ```
+  #
+  # Viewports can be nested.
+  def viewport(x : Number, y : Number, width : Number, height : Number,
+               view : Tuple(Number, Number, Number, Number)? = nil, & : Canvas -> _) : self
+    @body << "<svg" << number("x", x) << number("y", y) << number("width", width) << number("height", height)
+    if view
+      @body << string("viewBox", "#{format(view[0])} #{format(view[1])} #{format(view[2])} #{format(view[3])}")
+    end
+    @body << ">\n"
+    yield self
+    @body << "</svg>\n"
+    self
+  end
+
+  # The frame as a complete SVG document.
+  def to_s : String
+    head = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"#{@width}\" height=\"#{@height}\" " +
+           "viewBox=\"0 0 #{@width} #{@height}\">\n"
+    head + @body.join + "</svg>\n"
+  end
+
+  # The attributes every filled shape shares, in the order they are written.
+  private def paint(fill : String, stroke : String?, stroke_width : Number?, opacity : Number?) : String
+    string("fill", fill) + string("stroke", stroke) + number("stroke-width", stroke_width) + number("opacity", opacity)
+  end
+
+  # ` name="value"`, or nothing when there is no value.
+  private def string(name : String, value : String?) : String
+    value ? " #{name}=\"#{HTML.escape(value)}\"" : ""
+  end
+
+  private def number(name : String, value : Number?) : String
+    value ? " #{name}=\"#{format(value)}\"" : ""
+  end
+
+  # Two decimals is finer than a pixel and keeps frames small.
+  private def format(value : Number) : String
+    value.is_a?(Float64) ? value.round(2).to_s : value.to_s
+  end
+end

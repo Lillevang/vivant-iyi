@@ -1,0 +1,33 @@
+module ease
+
+import std/float
+
+# Linear interpolation from *a* to *b*; *t* is not clamped.
+pub def lerp(a : Number, b : Number, t : Number) : Float64
+  a.to_f + (b.to_f - a.to_f) * t.to_f
+end
+
+# Clamps *t* to `0.0..1.0`.
+pub def clamp01(t : Number) : Float64
+  value = t.to_f
+  if value < 0.0
+    0.0
+  elsif value > 1.0
+    1.0
+  else
+    value
+  end
+end
+
+# Smoothstep: starts and ends slowly. *t* is clamped to `0.0..1.0`.
+pub def ease(t : Number) : Float64
+  value = clamp01(t)
+  value * value * (3.0 - 2.0 * value)
+end
+
+# Maps *t* from the range *from*..*to* onto `0.0..1.0`, clamped. Useful for
+# giving one part of a step its own progress, e.g. `phase(progress, 0.0, 0.6)`
+# for something that should finish 60% of the way through.
+pub def phase(t : Number, from : Number, to : Number) : Float64
+  clamp01((t.to_f - from.to_f) / (to.to_f - from.to_f))
+end
